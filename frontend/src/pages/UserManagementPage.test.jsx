@@ -57,7 +57,7 @@ describe('UserManagementPage — adding a user', () => {
     expect(screen.getByText(/Nobody else ever sees it/i)).toBeInTheDocument()
   })
 
-  it('posts exactly three fields', async () => {
+  it('posts the three fields and the Mask Contact flag, unticked by default', async () => {
     const user = await openAddUser()
     await user.type(screen.getByPlaceholderText(/Sarah Wong/), 'Roy Tan')
     await user.type(document.querySelector('input[type="email"]'), 'roy@x.com')
@@ -66,7 +66,25 @@ describe('UserManagementPage — adding a user', () => {
 
     await waitFor(() => expect(post).toHaveBeenCalled())
     expect(post.mock.calls[0][1]).toEqual({
-      display_name: 'Roy Tan', email: 'roy@x.com', role_id: 'role-cm' })
+      display_name: 'Roy Tan', email: 'roy@x.com', role_id: 'role-cm',
+      mask_contact: false })
+  })
+
+  it('creates a masked user when Mask Contact is ticked', async () => {
+    const user = await openAddUser()
+    await user.type(screen.getByPlaceholderText(/Sarah Wong/), 'Roy Tan')
+    await user.type(document.querySelector('input[type="email"]'), 'roy@x.com')
+    await user.selectOptions(screen.getByRole('combobox'), 'role-cm')
+    const box = screen.getByRole('checkbox', { name: 'Mask Contact' })
+    expect(box).not.toBeChecked()
+    // It says what it does, and that the workflow is the exception.
+    expect(box).toHaveAccessibleDescription(/Body Corporate and Natural Persons/)
+    expect(box).toHaveAccessibleDescription(/Case workflows still show the real recipients/)
+    await user.click(box)
+    await user.click(screen.getByRole('button', { name: /Create User/ }))
+
+    await waitFor(() => expect(post).toHaveBeenCalled())
+    expect(post.mock.calls[0][1].mask_contact).toBe(true)
   })
 
   it('warns — and stays open — when the welcome email did not send', async () => {
@@ -393,5 +411,55 @@ describe('UserManagementPage — the deactivate dialog', () => {
     await user.click(within(dialog()).getByRole('button', { name: /^Deactivate$/i }))
 
     expect(await screen.findByText('User not found')).toBeInTheDocument()
+  })
+})
+
+
+/**
+ * Mask Contact (migration 069, Levi 2026-12-08) on the Edit User dialog.
+ */
+describe('UserManagementPage — Mask Contact on edit', () => {
+  async function openEdit(target) {
+    get.mockImplementation(url => Promise.resolve(
+      String(url).includes('roles') ? ROLES : [target]))
+    const user = userEvent.setup()
+    render(<UserManagementPage />)
+    await screen.findByText(target.display_name)
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    return user
+  }
+
+  it('shows the stored flag ticked and saves it cleared', async () => {
+    const user = await openEdit({ ...STAFF, mask_contact: true })
+    const box = screen.getByRole('checkbox', { name: 'Mask Contact' })
+    expect(box).toBeChecked()
+    await user.click(box)
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalled())
+    expect(patch.mock.calls[0]).toEqual(['/users/u9', {
+      display_name: 'Roy Tan', role_id: 'role-cm', mask_contact: false }])
+  })
+
+  it('ticks it for an unmasked user', async () => {
+    const user = await openEdit(STAFF)
+    const box = screen.getByRole('checkbox', { name: 'Mask Contact' })
+    expect(box).not.toBeChecked()
+    await user.click(box)
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(patch).toHaveBeenCalled())
+    expect(patch.mock.calls[0][1].mask_contact).toBe(true)
+  })
+
+  it('marks a masked user in the list, and nobody else', async () => {
+    get.mockImplementation(url => Promise.resolve(
+      String(url).includes('roles') ? ROLES
+        : [{ ...STAFF, mask_contact: true },
+           { ...STAFF, id: 'u10', display_name: 'Ann Lee', mask_contact: false }]))
+    render(<UserManagementPage />)
+    const masked = (await screen.findByText('Roy Tan')).closest('tr')
+    expect(within(masked).getByText('Contact masked')).toBeInTheDocument()
+    const plain = screen.getByText('Ann Lee').closest('tr')
+    expect(within(plain).queryByText('Contact masked')).not.toBeInTheDocument()
   })
 })

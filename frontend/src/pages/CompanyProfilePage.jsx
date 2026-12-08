@@ -25,6 +25,7 @@ import ReportChangeMenu, { useStartOfficerChange } from '../components/officerCh
 import PendingChangeChip, { pendingFor } from '../components/officerChange/PendingChangeChip.jsx'
 import ParticularsChangeAlert from '../components/officerChange/ParticularsChangeAlert.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
+import { lockIfMasked } from '../lib/maskContact.js'
 import { ReadOnlyNote } from '../components/RequirePermission.jsx'
 import { companyProfileCaps, asDeleted } from '../lib/screenCapabilities.js'
 import {
@@ -200,7 +201,7 @@ export default function CompanyProfilePage() {
   //: conflict, or already acknowledged.
   const [conflict, setConflict] = useState(null)
   const [newCase, setNewCase] = useState(false)
-  const { hasPermission } = useAuth()
+  const { hasPermission, maskContact } = useAuth()
   // WHAT A READER MAY DO HERE. `companies:read` opens this page (the route
   // guard saw to that); everything that WRITES is asked for by name in
   // `lib/screenCapabilities.js`, which is where the module and level for each
@@ -630,7 +631,7 @@ export default function CompanyProfilePage() {
                 {EDITABLE.map(f => (
                   <FormField
                     key={f.key}
-                    field={{ ...f, full: true }}
+                    field={lockIfMasked({ ...f, full: true }, maskContact)}
                     value={draft[f.key]}
                     lookups={lookups}
                     onChange={(k, v) => setDraft(d => ({ ...d, [k]: v }))}
@@ -649,7 +650,7 @@ export default function CompanyProfilePage() {
                 </div>
                 {/* Below the address because it saves the same way — its own
                     table, its own request. */}
-                <FormField field={{ ...PHONE_FIELD, full: true }}
+                <FormField field={lockIfMasked({ ...PHONE_FIELD, full: true }, maskContact)}
                            value={draft[PHONE_FIELD.key]} lookups={lookups}
                            onChange={(k, v) => setDraft(d => ({ ...d, [k]: v }))} />
                 <FormField field={NAR1_PHONE_FIELD}

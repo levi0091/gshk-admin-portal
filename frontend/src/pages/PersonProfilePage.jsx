@@ -20,6 +20,7 @@ import {
   useDocumentSections, fieldsForStoredDocument, identityRules,
 } from '../lib/documentSections.js'
 import { useAuth } from '../context/AuthContext.jsx'
+import { lockIfMasked } from '../lib/maskContact.js'
 import { ReadOnlyNote } from '../components/RequirePermission.jsx'
 import { personProfileCaps, asDeleted } from '../lib/screenCapabilities.js'
 import EServiceCredentialCard from '../components/officerChange/EServiceCredentialCard.jsx'
@@ -275,7 +276,7 @@ export default function PersonProfilePage() {
   // The identity section while its Add dialog is open, or null. Uploaded
   // files are not here: they go into the KYC & AML bucket (DocumentBuckets).
   const [uploadInto, setUploadInto] = useState(null)
-  const { hasPermission } = useAuth()
+  const { hasPermission, maskContact } = useAuth()
   // `persons:read` opened this page. The person's own fields and their
   // identity RECORDS are `persons:write`; uploaded files are the separate
   // `documents` module, which a role can hold independently. Which control
@@ -568,7 +569,7 @@ export default function PersonProfilePage() {
                 {EDITABLE.map(f => (
                   <FormField
                     key={f.key}
-                    field={f}
+                    field={lockIfMasked(f, maskContact)}
                     value={draft[f.key]}
                     lookups={lookups}
                     onChange={(k, v) => setDraft(d => ({ ...d, [k]: v }))}

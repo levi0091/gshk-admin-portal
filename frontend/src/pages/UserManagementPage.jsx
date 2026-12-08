@@ -10,12 +10,41 @@ function StatusBadge({ isActive }) {
   )
 }
 
+/**
+ * "Mask Contact" (migration 069, Levi 2026-12-08). Ticked, this user sees
+ * client emails and phone numbers masked (`TXXXX@gmail.com`, `65xxxxxxxx`) in
+ * Body Corporate and Natural Persons. The API does the masking, so the real
+ * values never reach their browser. Case workflows still show the real
+ * recipients, so they can check who a letter is going to before it is sent.
+ */
+function MaskContactField({ checked, onChange }) {
+  return (
+    <div className="f-group">
+      <label className="f-label" htmlFor="f_mask_contact"
+             style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+        <input id="f_mask_contact" type="checkbox" checked={checked}
+               onChange={e => onChange(e.target.checked)}
+               aria-describedby="f_mask_contact_hint"
+               style={{ width: 15, height: 15, accentColor: 'var(--indigo)' }} />
+        <span>Mask Contact</span>
+      </label>
+      <span className="f-hint" id="f_mask_contact_hint">
+        Hides client email addresses and phone numbers from this user in Body
+        Corporate and Natural Persons (e.g. TXXXX@gmail.com, 65xxxxxxxx). Case
+        workflows still show the real recipients so they can verify who an
+        email is going to.
+      </span>
+    </div>
+  )
+}
+
 function AddUserModal({ roles, onClose, onCreated }) {
   // THREE FIELDS. The password box is GONE, not disabled (spec §7): an
   // administrator no longer chooses a colleague's password. The portal
   // generates one, emails it, and the account cannot do anything until its
   // owner replaces it.
-  const [form, setForm] = useState({ display_name: '', email: '', role_id: '' })
+  const [form, setForm] = useState({ display_name: '', email: '', role_id: '',
+                                     mask_contact: false })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [warning, setWarning] = useState('')
@@ -89,6 +118,8 @@ function AddUserModal({ roles, onClose, onCreated }) {
                 {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
             </div>
+            <MaskContactField checked={form.mask_contact}
+                              onChange={v => set('mask_contact', v)} />
             <div className="f-hint">
               G-FlowDesk emails them a password and asks them to choose their
               own the first time they sign in. Nobody else ever sees it.
@@ -120,7 +151,8 @@ function AddUserModal({ roles, onClose, onCreated }) {
 }
 
 function EditUserModal({ user, roles, onClose, onSaved }) {
-  const [form, setForm] = useState({ display_name: user.display_name, role_id: user.role_id })
+  const [form, setForm] = useState({ display_name: user.display_name, role_id: user.role_id,
+                                     mask_contact: user.mask_contact === true })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -160,6 +192,8 @@ function EditUserModal({ user, roles, onClose, onSaved }) {
                 {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
             </div>
+            <MaskContactField checked={form.mask_contact}
+                              onChange={v => set('mask_contact', v)} />
             {error && (
               <div className="alert al-danger" role="alert" style={{ marginBottom: 0 }}>
                 {error}
@@ -518,6 +552,12 @@ export default function UserManagementPage() {
                     style={u.roles?.name === 'super_admin' ? { background: 'var(--carrot-10)', color: 'var(--carrot)' } : {}}>
                     {u.roles?.name ?? '—'}
                   </span>
+                  {u.mask_contact === true && (
+                    <span className="tag" style={{ marginLeft: 6 }}
+                          title="Sees client emails and phone numbers masked">
+                      Contact masked
+                    </span>
+                  )}
                 </td>
                 <td><StatusBadge isActive={u.is_active} /></td>
                 <td>

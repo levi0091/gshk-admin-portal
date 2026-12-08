@@ -11,6 +11,7 @@ import DateInput from './DateInput.jsx'
 export default function FormField({ field, value, lookups, onChange }) {
   const { key, label, type, lookup, required, placeholder } = field
   const id = `f_${key}`
+  const hint = field.locked || field.hint
 
   // A boolean (nd2-change-requests, review B4). It reports a REAL boolean --
   // `e.target.checked`, never the string "true", which Python would read as
@@ -71,6 +72,10 @@ export default function FormField({ field, value, lookups, onChange }) {
       placeholder={placeholder || ''}
       value={value ?? ''}
       onChange={e => onChange(key, e.target.value)}
+      // `field.locked` is the reason the box cannot be edited (Mask Contact,
+      // lib/maskContact.js); it replaces the hint, so the reason is read out.
+      disabled={Boolean(field.locked)}
+      aria-describedby={hint ? `${id}_hint` : undefined}
     />
   )
 
@@ -80,7 +85,7 @@ export default function FormField({ field, value, lookups, onChange }) {
         {label}{required && <span className="f-req"> *</span>}
       </label>
       {control}
-      {field.hint && <span className="f-hint" id={`${id}_hint`}>{field.hint}</span>}
+      {hint && <span className="f-hint" id={`${id}_hint`}>{hint}</span>}
     </div>
   )
 }

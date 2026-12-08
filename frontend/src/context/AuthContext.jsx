@@ -135,6 +135,10 @@ export function AuthProvider({ children }) {
   // question is not an unknown answer.
   const envUnknown = profile != null && profile.is_test_env == null
 
+  // Migration 069. Only the editors read this -- the API has already masked
+  // every email and phone it sends a masked user (lib/maskContact.js).
+  const maskContact = profile?.mask_contact === true
+
   function hasPermission(module, permission) {
     if (isSuperAdmin) return true
     return (profile?.permissions || []).includes(`${module}:${permission}`)
@@ -142,7 +146,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={{ session, profile, isSuperAdmin, isTestEnv,
-                                   envUnknown, hasPermission, profileLoading,
+                                   envUnknown, hasPermission, profileLoading, maskContact,
                                    profileError,
                                    mustChangePassword, refreshProfile: fetchProfile,
                                    signIn, signOut }}>
@@ -174,6 +178,7 @@ const NO_AUTH = {
   isTestEnv: false,
   envUnknown: false,
   mustChangePassword: false,
+  maskContact: false,
   hasPermission: () => false,
   refreshProfile: async () => null,
   signIn: async () => { throw new Error('Auth is not available') },

@@ -244,8 +244,15 @@ tbody td { padding: 11px 8px; color: var(--t-body); vertical-align: middle; }
   /* A tall form scrolls inside the dialog; the page behind it never does. */
   max-height: calc(100vh - 40px); display: flex; flex-direction: column;
 }
-.modal-body { overflow-y: auto; }
+.modal-body { overflow-y: auto; min-height: 0; }
 .modal-hdr, .modal-footer { flex-shrink: 0; }
+/* A <form> wrapping body + footer (Create Role, Add/Edit User) must pass the
+   height cap down, or it grows to its content and the dialog runs off the
+   screen with the footer unreachable. As a flex column that can shrink, it
+   keeps the header and footer fixed and lets the body scroll between them. */
+.modal > form {
+  display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto;
+}
 /* Sixteen fields in two columns. At 520px a country name had ~230px and the
    dialog read as a wall; the extra 120px is what makes the pairs legible. */
 .modal-lg { max-width: 640px; }

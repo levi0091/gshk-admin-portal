@@ -331,6 +331,22 @@ describe('CompanyProfilePage', () => {
     })
   })
 
+  // Mask Contact (migration 069): the API sent this user `dXXXX@getstarted.hk`
+  // and `+85x xxxx xxxx`; the editor must not invite them to type over either.
+  it('locks the company email and phone for a Mask Contact user', async () => {
+    auth = { ...auth, maskContact: true }
+    const user = userEvent.setup()
+    renderPage()
+    const infoCard = (await screen.findByText('Company Information')).closest('.card')
+    await user.click(within(infoCard).getByRole('button', { name: 'Edit' }))
+
+    const email = screen.getByLabelText('Email Address')
+    expect(email).toBeDisabled()
+    expect(email).toHaveAccessibleDescription(/Masked for your account/)
+    expect(screen.getByLabelText('Company Phone')).toBeDisabled()
+    expect(screen.getByLabelText('Company Name')).toBeEnabled()
+  })
+
   it('shows the stored email address without opening the editor', async () => {
     mockGet({ ...CLIENT, email: 'dataresources@getstarted.hk' })
     renderPage()

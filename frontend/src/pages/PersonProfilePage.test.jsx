@@ -288,6 +288,31 @@ describe('PersonProfilePage', () => {
     })
   })
 
+  it('locks the email and phone boxes for a Mask Contact user', async () => {
+    // The API sent `jXXX@x.com`; a box inviting them to type over an address
+    // they cannot see is the wrong control (migration 069).
+    auth = { ...auth, maskContact: true }
+    const user = userEvent.setup()
+    renderPage()
+    const card = (await screen.findByText('Personal Information')).closest('.card')
+    await user.click(within(card).getByRole('button', { name: 'Edit' }))
+
+    const email = screen.getByLabelText('Email Address')
+    expect(email).toBeDisabled()
+    expect(email).toHaveAccessibleDescription(/Masked for your account/)
+    expect(screen.getByLabelText('Phone')).toBeDisabled()
+    // Everything else is still editable.
+    expect(screen.getByLabelText('Occupation')).toBeEnabled()
+  })
+
+  it('leaves the email box editable for everyone else', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const card = (await screen.findByText('Personal Information')).closest('.card')
+    await user.click(within(card).getByRole('button', { name: 'Edit' }))
+    expect(screen.getByLabelText('Email Address')).toBeEnabled()
+  })
+
   it('renders an error state when the fetch fails', async () => {
     api.get.mockRejectedValue(new Error('boom'))
     renderPage()
