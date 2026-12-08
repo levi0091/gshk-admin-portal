@@ -582,7 +582,7 @@ async def update_person(
     if not current:
         raise HTTPException(status_code=404, detail="Person not found")
 
-    # A "Mask Contact" user was shown `tXXXX@gmail.com` and `65xxxxxxxx`;
+    # A "Mask Contact" user was shown `t****@gmail.com` and `65********`;
     # sending either back is not an edit, and storing it would destroy the real
     # value (migration 069).
     for field, kind in (("email", contact_mask.EMAIL), ("phone", contact_mask.PHONE)):

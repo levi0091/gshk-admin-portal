@@ -1,7 +1,7 @@
 """Mask Contact — what a masked portal user sees of a client's email and phone.
 
-Levi 2026-12-08: a user with "Mask Contact" ticked sees `TXXXX@gmail.com` and
-`65xxxxxxx` instead of the real address and number in Body Corporate and
+Levi 2026-12-08: a user with "Mask Contact" ticked sees `T****@gmail.com` and
+`65*******` instead of the real address and number in Body Corporate and
 Natural Persons, while a CASE WORKFLOW still shows the real recipients so the
 operator can verify who a letter is going to.
 
@@ -39,6 +39,11 @@ import middleware.auth as auth_mod   # as a module: tests patch _resolve_user
 EMAIL = "email"
 PHONE = "phone"
 
+#: The one masking character, for emails and phone numbers alike
+#: (Levi 2026-12-08: "it should be consistent ... lets use * for phone and
+#: email masking"). Used by every mask below, so the two cannot drift.
+MASK = "*"
+
 #: One address inside a string. Deliberately loose — this only decides what to
 #: HIDE, so matching too much costs nothing and matching too little leaks.
 _EMAIL_RE = re.compile(r"([^\s@;,<>()\"']+)@([^\s@;,<>()\"']+)")
@@ -49,7 +54,7 @@ _CHANGE_VALUE_KEYS = ("old", "new", "old_text", "new_text", "value")
 
 
 def mask_email(value: str) -> str:
-    """`tingyu@gmail.com` -> `tXXXXX@gmail.com`: the first letter and the
+    """`tingyu@gmail.com` -> `t*****@gmail.com`: the first letter and the
     domain survive, so a masked user can still tell a Gmail from a company
     mailbox and two addresses apart at a glance, but cannot write to either.
 
@@ -61,15 +66,15 @@ def mask_email(value: str) -> str:
     if "@" not in value:
         return _mask_text(value)
     return _EMAIL_RE.sub(
-        lambda m: m.group(1)[0] + "X" * (len(m.group(1)) - 1) + "@" + m.group(2),
+        lambda m: m.group(1)[0] + MASK * (len(m.group(1)) - 1) + "@" + m.group(2),
         value)
 
 
 def mask_phone(value: str) -> str:
-    """`6591234567` -> `65xxxxxxxx`, `+852 3500 1234` -> `+85x xxxx xxxx`.
+    """`6591234567` -> `65********`, `+852 3500 1234` -> `+85* **** ****`.
 
     The first two DIGITS survive (usually the country code, which says where the
-    number is without saying what it is); every later digit becomes `x`. Spaces,
+    number is without saying what it is); every later digit becomes `*`. Spaces,
     `+`, dashes and brackets are kept so the shape still reads as a phone number.
     """
     if not isinstance(value, str) or not value.strip():
@@ -78,17 +83,17 @@ def mask_phone(value: str) -> str:
     for ch in value:
         if ch.isdigit():
             seen += 1
-            out.append(ch if seen <= 2 else "x")
+            out.append(ch if seen <= 2 else MASK)
         else:
             out.append(ch)
     masked = "".join(out)
     # Fewer than three digits is no number at all; show nothing of it.
-    return masked if seen > 2 else re.sub(r"\d", "x", value)
+    return masked if seen > 2 else re.sub(r"\d", MASK, value)
 
 
 def _mask_text(value: str) -> str:
     keep = value.strip()[0]
-    return keep + "X" * max(len(value.strip()) - 1, 0)
+    return keep + MASK * max(len(value.strip()) - 1, 0)
 
 
 def kind_of_key(key) -> str | None:
@@ -183,7 +188,7 @@ def is_masked_echo(user: dict | None, incoming, stored, kind: str) -> bool:
     """True when a masked user has sent back the mask of what is stored.
 
     That is never an edit: it is the masked string they were shown, and saving
-    it would replace a real address with `TXXXX@gmail.com`. A value that
+    it would replace a real address with `T****@gmail.com`. A value that
     differs from the mask is a real edit and is let through.
     """
     if not is_masked(user) or not isinstance(incoming, str) or not stored:

@@ -47,7 +47,7 @@ async def get_me(user=Depends(require_user)):
         # Migration 069. The API already masks every /companies and /persons
         # response for this user; the flag is served so the profile editors can
         # lock the email and phone boxes rather than hand a masked user a field
-        # holding `TXXXX@gmail.com` to type over blind.
+        # holding `T****@gmail.com` to type over blind.
         "mask_contact": bool(user.get("mask_contact")),
     }
 

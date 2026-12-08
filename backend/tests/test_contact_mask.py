@@ -1,6 +1,6 @@
 """Mask Contact (migration 069, Levi 2026-12-08).
 
-A user with `mask_contact` sees `TXXXX@gmail.com` / `65xxxxxxxx` in Body
+A user with `mask_contact` sees `T****@gmail.com` / `65********` in Body
 Corporate and Natural Persons; everyone else, and every case workflow, sees the
 real values. Masking is done by the API, so these tests hold the RESPONSE.
 """
@@ -25,24 +25,33 @@ MASKED = {**ADMIN, "mask_contact": True}
 # --------------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("raw, masked", [
-    ("tingyu@gmail.com", "tXXXXX@gmail.com"),
+    ("tingyu@gmail.com", "t*****@gmail.com"),
     ("T@x.com", "T@x.com"),                      # one letter: nothing to hide but the domain stays
-    ("Brian.Yiu@getstarted.hk", "BXXXXXXXX@getstarted.hk"),
-    ("a@x.com; bob@y.com", "a@x.com; bXX@y.com"),  # every address in a Viewpoint cell
-    ("not-an-address", "nXXXXXXXXXXXXX"),
+    ("Brian.Yiu@getstarted.hk", "B********@getstarted.hk"),
+    ("a@x.com; bob@y.com", "a@x.com; b**@y.com"),  # every address in a Viewpoint cell
+    ("not-an-address", "n*************"),
 ])
 def test_an_email_keeps_its_first_letter_and_its_domain(raw, masked):
     assert cm.mask_email(raw) == masked
 
 
 @pytest.mark.parametrize("raw, masked", [
-    ("6591234567", "65xxxxxxxx"),
-    ("+852 3500 1234", "+85x xxxx xxxx"),
-    ("(65) 9123-4567", "(65) xxxx-xxxx"),
-    ("12", "xx"),                                # too short to be a number: hide it all
+    ("6591234567", "65********"),
+    ("+852 3500 1234", "+85* **** ****"),
+    ("(65) 9123-4567", "(65) ****-****"),
+    ("12", "**"),                                # too short to be a number: hide it all
 ])
 def test_a_phone_keeps_its_first_two_digits_and_its_shape(raw, masked):
     assert cm.mask_phone(raw) == masked
+
+
+def test_emails_and_phones_are_masked_with_the_same_character():
+    # Levi 2026-12-08: "it should be consistent ... lets use * for phone and
+    # email masking". One constant feeds both, and no X or x survives.
+    assert cm.MASK == "*"
+    email, phone = cm.mask_email("tingyu@gmail.com"), cm.mask_phone("6591234567")
+    assert email.count("*") == 5 and phone.count("*") == 8
+    assert not set("Xx") & set(email.split("@")[0] + phone)
 
 
 @pytest.mark.parametrize("value", [None, "", "   ", 42, True])
@@ -67,15 +76,15 @@ def test_the_payload_is_masked_at_any_depth_and_booleans_survive():
     }
     out = cm.mask_payload(payload)
     assert out["company_name"] == "Kanenas Holding Limited"
-    assert out["email"] == "iXXX@kanenas.com"
+    assert out["email"] == "i***@kanenas.com"
     assert out["nar1_show_phone"] is True
     assert [c["contact_value"] for c in out["contacts"]] == [
-        "+85x xxxx xxxx", "oXX@kanenas.com", "kanenas.com"]
+        "+85* **** ****", "o**@kanenas.com", "kanenas.com"]
     person = out["officers"][0]["persons"]
-    assert (person["email"], person["phone"]) == ("jXXX@x.com", "65xxxxxxxx")
+    assert (person["email"], person["phone"]) == ("j***@x.com", "65********")
     assert person["hide_email_on_forms"] is False
     email_item, name_item = out["changes"][0]["items"]
-    assert (email_item["old"], email_item["new_text"]) == ("jXXX@x.com", "jX@x.com")
+    assert (email_item["old"], email_item["new_text"]) == ("j***@x.com", "j*@x.com")
     assert name_item["new"] == "Janet"
     # A copy: the caller's data is not rewritten underneath it.
     assert payload["email"] == "info@kanenas.com"
@@ -97,8 +106,8 @@ def test_a_plural_key_holding_a_list_is_masked_too():
     out = cm.mask_payload({"emails": ["jane@x.com", None],
                            "company_phones": ["6591234567"],
                            "addresses": [{"line1": "Flat 3B"}]})
-    assert out["emails"] == ["jXXX@x.com", None]
-    assert out["company_phones"] == ["65xxxxxxxx"]
+    assert out["emails"] == ["j***@x.com", None]
+    assert out["company_phones"] == ["65********"]
     assert out["addresses"] == [{"line1": "Flat 3B"}]
     assert cm.kind_of_key("emails") == cm.EMAIL
     assert cm.kind_of_key("addresses") is None
@@ -114,7 +123,7 @@ def test_a_rewritten_response_keeps_repeated_headers():
     request.headers = {"authorization": "Bearer tok"}
     with patch("middleware.auth._resolve_user", return_value=MASKED):
         out = cm.mask_response(request, original)
-    assert out.body == b'{"email":"jXXX@x.com"}'
+    assert out.body == b'{"email":"j***@x.com"}'
     raw = out.raw_headers
     assert [v for k, v in raw if k == b"set-cookie"] == [b"a=1", b"b=2"]
     assert (b"x-trace", b"t1") in raw
@@ -124,10 +133,10 @@ def test_a_rewritten_response_keeps_repeated_headers():
 
 def test_a_masked_echo_is_recognised_and_a_real_edit_is_not():
     stored = "tingyu@gmail.com"
-    assert cm.is_masked_echo(MASKED, "tXXXXX@gmail.com", stored, cm.EMAIL)
+    assert cm.is_masked_echo(MASKED, "t*****@gmail.com", stored, cm.EMAIL)
     assert not cm.is_masked_echo(MASKED, "new@gmail.com", stored, cm.EMAIL)
     # An unmasked user typing the masked string means it (odd, but theirs).
-    assert not cm.is_masked_echo(ADMIN, "tXXXXX@gmail.com", stored, cm.EMAIL)
+    assert not cm.is_masked_echo(ADMIN, "t*****@gmail.com", stored, cm.EMAIL)
     assert not cm.is_masked_echo(MASKED, "anything", None, cm.EMAIL)
 
 
@@ -152,8 +161,8 @@ def _person_profile(user):
 
 def test_a_masked_user_never_receives_the_real_person_contact():
     body = _person_profile(MASKED)
-    assert body["email"] == "jXXX@example.org"
-    assert body["phone"] == "+65 xxxx xxxx"
+    assert body["email"] == "j***@example.org"
+    assert body["phone"] == "+65 **** ****"
     assert body["full_name"] == "Jane"
 
 
@@ -205,17 +214,17 @@ def test_the_masked_string_sent_back_never_overwrites_the_real_one():
     current = {"id": "p1", "full_name": "Jane", "email": "jane@example.org",
                "phone": "6591234567"}
     resp, sb, _ = _patch_person(
-        MASKED, {"email": "jXXX@example.org", "phone": "65xxxxxxxx"}, current)
+        MASKED, {"email": "j***@example.org", "phone": "65********"}, current)
     assert resp.status_code == 200
     sb.table.return_value.update.assert_not_called()
-    assert resp.json()["email"] == "jXXX@example.org"     # still masked on the way out
+    assert resp.json()["email"] == "j***@example.org"     # still masked on the way out
 
 
 def test_a_masked_user_can_still_make_a_real_edit_beside_an_echo():
     current = {"id": "p1", "full_name": "Jane", "email": "jane@example.org",
                "phone": "6591234567"}
     resp, sb, audit = _patch_person(
-        MASKED, {"email": "jXXX@example.org", "full_name": "Janet"}, current)
+        MASKED, {"email": "j***@example.org", "full_name": "Janet"}, current)
     assert resp.status_code == 200
     sb.table.return_value.update.assert_called_once_with({"full_name": "Janet"})
     fields = [e["before_state"]["field"] for e in audit.await_args.args[0]]
@@ -233,11 +242,11 @@ def test_the_company_phone_echo_is_not_a_new_number():
             .order.return_value.limit.return_value.execute.return_value.data = [
                 {"id": "ct1", "contact_type": "phone", "contact_value": "+852 3500 1234"}]
         resp = client.put("/companies/c1/company-phone",
-                          json={"company_phone": "+85x xxxx xxxx"}, headers=H)
+                          json={"company_phone": "+85* **** ****"}, headers=H)
     assert resp.status_code == 200
     sb.table.return_value.update.assert_not_called()
     audit.assert_not_awaited()
-    assert resp.json()["contact_value"] == "+85x xxxx xxxx"
+    assert resp.json()["contact_value"] == "+85* **** ****"
 
 
 # --------------------------------------------------------------------------- #

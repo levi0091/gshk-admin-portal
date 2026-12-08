@@ -289,7 +289,7 @@ describe('PersonProfilePage', () => {
   })
 
   it('locks the email and phone boxes for a Mask Contact user', async () => {
-    // The API sent `jXXX@x.com`; a box inviting them to type over an address
+    // The API sent `j***@x.com`; a box inviting them to type over an address
     // they cannot see is the wrong control (migration 069).
     auth = { ...auth, maskContact: true }
     const user = userEvent.setup()

@@ -331,8 +331,8 @@ describe('CompanyProfilePage', () => {
     })
   })
 
-  // Mask Contact (migration 069): the API sent this user `dXXXX@getstarted.hk`
-  // and `+85x xxxx xxxx`; the editor must not invite them to type over either.
+  // Mask Contact (migration 069): the API sent this user `d****@getstarted.hk`
+  // and `+85* **** ****`; the editor must not invite them to type over either.
   it('locks the company email and phone for a Mask Contact user', async () => {
     auth = { ...auth, maskContact: true }
     const user = userEvent.setup()

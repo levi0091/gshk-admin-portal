@@ -1054,7 +1054,7 @@ async def update_company(
     if not current:
         raise HTTPException(status_code=404, detail="Company not found")
 
-    # A "Mask Contact" user was shown `tXXXX@gmail.com`; sending it back is not
+    # A "Mask Contact" user was shown `t****@gmail.com`; sending it back is not
     # an edit, and storing it would destroy the real address (migration 069).
     if "email" in updates and contact_mask.is_masked_echo(
             user, updates["email"], current.get("email"), contact_mask.EMAIL):

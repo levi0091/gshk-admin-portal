@@ -12,7 +12,7 @@ function StatusBadge({ isActive }) {
 
 /**
  * "Mask Contact" (migration 069, Levi 2026-12-08). Ticked, this user sees
- * client emails and phone numbers masked (`TXXXX@gmail.com`, `65xxxxxxxx`) in
+ * client emails and phone numbers masked (`T****@gmail.com`, `65********`) in
  * Body Corporate and Natural Persons. The API does the masking, so the real
  * values never reach their browser. Case workflows still show the real
  * recipients, so they can check who a letter is going to before it is sent.
@@ -30,7 +30,7 @@ function MaskContactField({ checked, onChange }) {
       </label>
       <span className="f-hint" id="f_mask_contact_hint">
         Hides client email addresses and phone numbers from this user in Body
-        Corporate and Natural Persons (e.g. TXXXX@gmail.com, 65xxxxxxxx). Case
+        Corporate and Natural Persons (e.g. T****@gmail.com, 65********). Case
         workflows still show the real recipients so they can verify who an
         email is going to.
       </span>

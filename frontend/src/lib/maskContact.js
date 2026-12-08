@@ -3,7 +3,7 @@
  *
  * The API already masks every email and phone number on /companies and
  * /persons for a masked user, so the real value never reaches this browser.
- * What is left for the screen is the EDITOR: a box holding `tXXXX@gmail.com`
+ * What is left for the screen is the EDITOR: a box holding `t****@gmail.com`
  * invites a masked user to type over an address they cannot see. Those boxes
  * are therefore locked, with the reason beside them. (The API also drops a
  * masked value sent back, so a lock that is bypassed still cannot corrupt
