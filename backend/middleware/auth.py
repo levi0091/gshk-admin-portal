@@ -50,53 +50,65 @@ def clear_auth_cache() -> None:
 #: route's identity passes through, which makes it the worst possible place for
 #: a hard dependency on a schema change.
 _PROFILE_BASE = "display_name, is_active, role_id, roles(name, id)"
-_PROFILE_OPTIONAL = ("must_change_password",)
+_PROFILE_OPTIONAL = ("must_change_password", "mask_contact")
 
-#: Set once a select naming the optional columns has succeeded or failed, so the
-#: fallback costs one round trip per process rather than one per request.
-_profile_columns_ok: bool | None = None
+#: The optional columns known to exist, once a select has told us; None until
+#: then. Remembered so the fallback costs one round trip per process rather
+#: than one per request.
+#:
+#: PER COLUMN, NOT ALL-OR-NOTHING (migration 069). With one optional column a
+#: failure could only mean that column; with two, dropping both because the
+#: NEWER one is missing would read `must_change_password` as unset for every
+#: account — waving a user on a generated password straight past the gate that
+#: is supposed to stop them, for as long as migration 069 had not run.
+_profile_columns_ok: tuple[str, ...] | None = None
 
 
 def _profile_for(sb, user_id: str) -> dict | None:
     """The `users` row, degrading if a pending migration has not landed yet.
 
-    Falls back to the columns that have always existed and lets the caller read
-    the missing ones as absent. That is the SAFE direction and it is also the
-    TRUE one: before migration 031 no account can be flagged, so reading the
-    flag as unset is not a guess — it is the state of the database.
+    Falls back to the columns that DO exist and lets the caller read the
+    missing ones as absent. That is the SAFE direction and it is also the TRUE
+    one: before migration 031 no account can be flagged, and before 069 no
+    account is masked, so reading either as unset is not a guess — it is the
+    state of the database.
 
     A permanent fallback would be wrong, so this is not silent: it says so on
-    stderr the first time, naming the migration to run.
+    stderr, naming the columns and the fix.
     """
     global _profile_columns_ok
 
-    def read(columns: str):
-        return (sb.table("users").select(columns)
+    def read(columns: tuple[str, ...]):
+        cols = ", ".join((_PROFILE_BASE, *columns))
+        return (sb.table("users").select(cols)
                 .eq("id", user_id).single().execute()).data
 
-    if _profile_columns_ok is not False:
+    columns = _profile_columns_ok if _profile_columns_ok is not None \
+        else _PROFILE_OPTIONAL
+    while True:
         try:
-            profile = read(f"{_PROFILE_BASE}, " + ", ".join(_PROFILE_OPTIONAL))
-            _profile_columns_ok = True
+            profile = read(columns)
+            _profile_columns_ok = columns
             return profile
         except Exception as exc:  # noqa: BLE001
             # ONLY a missing column falls back. Anything else — a dropped
             # connection, a permission error, a row that is not there — must
             # surface as it always did, or this turns every database fault into
             # a silently degraded identity.
-            if "42703" not in str(exc) and "does not exist" not in str(exc):
+            text = str(exc)
+            if not columns or ("42703" not in text and "does not exist" not in text):
                 raise
-            if _profile_columns_ok is None:
-                print(
-                    "[auth] WARN: `users` is missing "
-                    f"{', '.join(_PROFILE_OPTIONAL)} — this deployment is ahead "
-                    "of its migrations. Reading the flag as unset, which is "
-                    "true until `alembic upgrade head` runs. Run it.",
-                    file=sys.stderr,
-                )
-            _profile_columns_ok = False
-
-    return read(_PROFILE_BASE)
+            # Drop the column(s) PostgREST named; if it named none we know
+            # about, drop them all, which is the old behaviour.
+            missing = tuple(c for c in columns if c in text) or columns
+            print(
+                "[auth] WARN: `users` is missing "
+                f"{', '.join(missing)} — this deployment is ahead of its "
+                "migrations. Reading it as unset, which is true until "
+                "`alembic upgrade head` runs. Run it.",
+                file=sys.stderr,
+            )
+            columns = tuple(c for c in columns if c not in missing)
 
 
 def _resolve_user(token: str) -> dict:
@@ -137,6 +149,10 @@ def _resolve_user(token: str) -> dict:
         # under the old flow -- and saying so explicitly is what stops a later
         # `is True` comparison somewhere else reading it differently.
         "must_change_password": bool(profile.get("must_change_password")),
+        # Migration 069. Masks client emails and phone numbers on every
+        # /companies and /persons response (services/contact_mask.py). Absent
+        # before the migration, and absent IS unmasked — true until it runs.
+        "mask_contact": bool(profile.get("mask_contact")),
     }
     _user_cache[token] = (time.monotonic() + _USER_TTL, user)
     return user

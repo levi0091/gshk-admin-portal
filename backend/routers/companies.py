@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from middleware.auth import require_permission, has_permission
 from db.supabase import get_supabase
+from services import contact_mask
 from services.audit_service import log_event, log_events
 from services import audit_subject
 from services import (
@@ -23,7 +24,10 @@ from services.cr_forms.readiness import filing_problems
 from services.officer_changes import particulars
 from services.cr_forms import control_nature, record_types
 
-router = APIRouter()
+#: Every response from this router is masked for a "Mask Contact" user
+#: (migration 069, services/contact_mask.py). On the ROUTER, so a field added to
+#: a response later is covered the day it ships.
+router = APIRouter(route_class=contact_mask.ContactMaskRoute)
 
 #: What a deleted company is to anybody who may not restore it: nothing. The
 #: same words as a company that never existed, so a 404 does not confirm that
@@ -1050,6 +1054,14 @@ async def update_company(
     if not current:
         raise HTTPException(status_code=404, detail="Company not found")
 
+    # A "Mask Contact" user was shown `tXXXX@gmail.com`; sending it back is not
+    # an edit, and storing it would destroy the real address (migration 069).
+    if "email" in updates and contact_mask.is_masked_echo(
+            user, updates["email"], current.get("email"), contact_mask.EMAIL):
+        updates.pop("email")
+        if not updates:
+            return current
+
     # CR takes P, N or G on `coyType` and nothing else -- but this column held
     # Viewpoint's free text ("Private company limited by shares") long before
     # CR's codes reached it. Grandfathered the same way a legacy HKID is (D4):
@@ -1147,6 +1159,11 @@ async def update_company_phone(
         .order("is_preferred", desc=True).limit(1).execute()
     ).data
     old = (existing[0].get("contact_value") if existing else None) or None
+
+    # The masked number a "Mask Contact" user was shown is not a new number
+    # (migration 069): answer with what is stored, unchanged.
+    if contact_mask.is_masked_echo(user, value, old, contact_mask.PHONE):
+        return existing[0]
 
     if existing:
         row = (sb.table("contacts").update({"contact_value": value})

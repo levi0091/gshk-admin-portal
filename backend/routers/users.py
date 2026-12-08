@@ -4,7 +4,7 @@ import string
 import sys
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, StrictBool
 from typing import Optional
 from middleware.auth import require_super_admin, require_user, clear_auth_cache
 from db.supabase import get_supabase
@@ -54,6 +54,10 @@ class CreateUserRequest(BaseModel):
     display_name: str
     email: EmailStr
     role_id: str
+    # Migration 069: this user sees client emails and phone numbers masked in
+    # Body Corporate and Natural Persons. StrictBool, so the string "false"
+    # (truthy in Python) is refused rather than read as "mask".
+    mask_contact: StrictBool = False
     # `password` IS GONE (spec §7). An administrator no longer chooses a
     # colleague's password: the portal generates one, mails it, and requires it
     # to be replaced on first sign-in. Removed rather than deprecated — a field
@@ -68,17 +72,27 @@ class SetPasswordRequest(BaseModel):
 class UpdateUserRequest(BaseModel):
     role_id: Optional[str] = None
     display_name: Optional[str] = None
+    mask_contact: Optional[StrictBool] = None
 
 
 @router.get("/")
 async def list_users(user=Depends(require_super_admin())):
     sb = get_supabase()
-    result = (
-        sb.table("users")
-        .select("id, display_name, email, is_active, role_id, roles(name)")
-        .order("created_at", desc=True)
-        .execute()
-    )
+
+    def listing(columns: str):
+        return (sb.table("users").select(columns)
+                .order("created_at", desc=True).execute())
+
+    base = "id, display_name, email, is_active, role_id, roles(name)"
+    try:
+        result = listing(f"{base}, mask_contact")
+    except Exception as exc:  # noqa: BLE001
+        # Code-first deploys (see middleware/auth._profile_for): until
+        # migration 069 runs the column does not exist, and nobody is masked.
+        # Only that falls back; any other fault surfaces as before.
+        if "42703" not in str(exc) and "does not exist" not in str(exc):
+            raise
+        result = listing(base)
     return result.data or []
 
 
@@ -124,6 +138,9 @@ async def create_user(
                 # path that hands out a generated password is the one that
                 # demands it be replaced.
                 "must_change_password": True,
+                # Only written when set, so creating an unmasked account does
+                # not depend on migration 069 having run.
+                **({"mask_contact": True} if body.mask_contact else {}),
             }
         )
         .execute()

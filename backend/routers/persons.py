@@ -13,6 +13,7 @@ from pydantic import BaseModel, StrictBool
 
 from middleware.auth import require_permission, has_permission
 from db.supabase import get_supabase
+from services import contact_mask
 from services.audit_service import log_event, log_events
 from services import audit_subject
 from services import (
@@ -25,7 +26,10 @@ from services.officer_changes import eservice, particulars
 from services import person_particulars
 from services.tpsi.forms.cr_vocabularies import resolve_country
 
-router = APIRouter()
+#: Every response from this router is masked for a "Mask Contact" user
+#: (migration 069, services/contact_mask.py). On the ROUTER, so a field added to
+#: a response later is covered the day it ships.
+router = APIRouter(route_class=contact_mask.ContactMaskRoute)
 
 #: The same words for a deleted person as for one that never existed.
 PERSON_NOT_FOUND = "Person not found"
@@ -577,6 +581,16 @@ async def update_person(
     ).data
     if not current:
         raise HTTPException(status_code=404, detail="Person not found")
+
+    # A "Mask Contact" user was shown `tXXXX@gmail.com` and `65xxxxxxxx`;
+    # sending either back is not an edit, and storing it would destroy the real
+    # value (migration 069).
+    for field, kind in (("email", contact_mask.EMAIL), ("phone", contact_mask.PHONE)):
+        if field in updates and contact_mask.is_masked_echo(
+                user, updates[field], current.get(field), kind):
+            updates.pop(field)
+    if not updates:
+        return current
 
     # What CR holds, taken BEFORE the write (spec §4): the first edit of a
     # tracked particular is what an ND2B will later be diffed against.

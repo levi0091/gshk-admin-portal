@@ -37,7 +37,7 @@ def test_068_revises_067_and_is_the_head():
     m = _migration()
     assert (m.revision, m.down_revision) == ("068", "067")
     script = ScriptDirectory.from_config(Config(os.path.join(_HERE, "alembic.ini")))
-    assert script.get_heads() == ["068"]
+    assert script.get_heads() == ["069"]
 
 
 def test_the_column_is_a_nullable_address_link_that_clears_on_delete():

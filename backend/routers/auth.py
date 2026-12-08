@@ -44,6 +44,11 @@ async def get_me(user=Depends(require_user)):
         # working portal. /auth/me is deliberately still reachable — it is how
         # the frontend learns the flag is set at all.
         "must_change_password": bool(user.get("must_change_password")),
+        # Migration 069. The API already masks every /companies and /persons
+        # response for this user; the flag is served so the profile editors can
+        # lock the email and phone boxes rather than hand a masked user a field
+        # holding `TXXXX@gmail.com` to type over blind.
+        "mask_contact": bool(user.get("mask_contact")),
     }
 
 
