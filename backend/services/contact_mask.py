@@ -103,6 +103,12 @@ def kind_of_key(key) -> str | None:
     k = key.lower()
     if k.startswith(("hide_", "show_", "nar1_show")):
         return None
+    # A plural key holds a LIST of them (`emails`, `company_phones`): same kind.
+    # `addresses` is safe -- its singular, "addresse", names nothing below.
+    if k.endswith("s") and len(k) > 1:
+        plural = kind_of_key(k[:-1])
+        if plural:
+            return plural
     if (k == "email" or k.endswith("_email") or k.endswith("email_address")
             or k.endswith("emailaddr")):
         return EMAIL
@@ -148,8 +154,14 @@ def mask_payload(obj: Any) -> Any:
     out = {}
     for key, value in obj.items():
         kind = kind_of_key(key)
-        out[key] = mask_value(value, kind) if kind and isinstance(value, str) \
-            else mask_payload(value)
+        if kind and isinstance(value, str):
+            out[key] = mask_value(value, kind)
+        elif kind and isinstance(value, list):
+            # `emails: ["a@x.com", ...]` -- strings masked, anything else walked.
+            out[key] = [mask_value(v, kind) if isinstance(v, str) else mask_payload(v)
+                        for v in value]
+        else:
+            out[key] = mask_payload(value)
 
     contact_kind = kind_of_contact_type(obj.get("contact_type"))
     if contact_kind and isinstance(obj.get("contact_value"), str):
@@ -199,10 +211,14 @@ def mask_response(request: Request, response):
     if not body or not is_masked(_caller(request)):
         return response
     masked = mask_payload(json.loads(body))
-    headers = {k: v for k, v in response.headers.items()
-               if k.lower() not in ("content-length", "content-type")}
-    return JSONResponse(content=masked, status_code=response.status_code,
-                        headers=headers, background=response.background)
+    rewritten = JSONResponse(content=masked, status_code=response.status_code,
+                             background=response.background)
+    # The RAW header list, not a dict: a dict would fold repeated headers
+    # (`set-cookie`) into one. Length and type are the new body's own.
+    rewritten.raw_headers.extend(
+        (k, v) for k, v in response.raw_headers
+        if k.lower() not in (b"content-length", b"content-type"))
+    return rewritten
 
 
 class ContactMaskRoute(APIRoute):

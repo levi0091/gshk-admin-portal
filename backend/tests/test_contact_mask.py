@@ -91,6 +91,37 @@ def test_which_keys_name_a_contact(key, kind):
     assert cm.kind_of_key(key) == kind
 
 
+def test_a_plural_key_holding_a_list_is_masked_too():
+    # Review 2026-12-08: a future `emails: [...]` must not slip past a
+    # singular-only rule.
+    out = cm.mask_payload({"emails": ["jane@x.com", None],
+                           "company_phones": ["6591234567"],
+                           "addresses": [{"line1": "Flat 3B"}]})
+    assert out["emails"] == ["jXXX@x.com", None]
+    assert out["company_phones"] == ["65xxxxxxxx"]
+    assert out["addresses"] == [{"line1": "Flat 3B"}]
+    assert cm.kind_of_key("emails") == cm.EMAIL
+    assert cm.kind_of_key("addresses") is None
+
+
+def test_a_rewritten_response_keeps_repeated_headers():
+    from fastapi.responses import JSONResponse
+
+    original = JSONResponse({"email": "jane@x.com"})
+    original.raw_headers.extend([(b"set-cookie", b"a=1"), (b"set-cookie", b"b=2"),
+                                 (b"x-trace", b"t1")])
+    request = MagicMock()
+    request.headers = {"authorization": "Bearer tok"}
+    with patch("middleware.auth._resolve_user", return_value=MASKED):
+        out = cm.mask_response(request, original)
+    assert out.body == b'{"email":"jXXX@x.com"}'
+    raw = out.raw_headers
+    assert [v for k, v in raw if k == b"set-cookie"] == [b"a=1", b"b=2"]
+    assert (b"x-trace", b"t1") in raw
+    assert [v for k, v in raw if k == b"content-length"] == [str(len(out.body)).encode()]
+    assert len([k for k, _ in raw if k == b"content-type"]) == 1
+
+
 def test_a_masked_echo_is_recognised_and_a_real_edit_is_not():
     stored = "tingyu@gmail.com"
     assert cm.is_masked_echo(MASKED, "tXXXXX@gmail.com", stored, cm.EMAIL)
