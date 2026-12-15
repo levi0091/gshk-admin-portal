@@ -303,3 +303,69 @@ def test_for_cr_leaves_a_body_corporate_signatory_name_alone():
     assert out["selectPersonName"] == "Get Started HK Limited"
     assert out["associatedPersonName"] == "Koh, Chew Yan"  # out of scope (Levi)
     assert out["appOfBcBeans"][0]["selectPersonName"] == "New Co Limited"
+
+
+# -- A passport holder's appointment goes to CR with NO HKID element (PROD, 2026-12-15) --
+#
+# CR's ND2A worksheet: indvHkidNo "Set as NIL if no HK ID and no passport number".
+# We sent NIL beside the passport for everyone without an HKID (Jacqueline A9), and
+# PROD refused ND2A-2026-0029 seventeen times with "signer does not match with
+# officer." — CR compared our NIL with a passport-only e-Registry account. The same
+# form with the element omitted was ACCEPTED by validateFormNd2a. NIL stays on the
+# printed form, where A9 asked for it; only the XML sent to CR changes.
+
+def _passport_only_appointee(monkeypatch, *, passport=True):
+    graph, entries = _world_of(monkeypatch, "ND2A", "Appoint Individual Director")
+    pid = entries[0]["person_id"]
+    graph["identity_documents"][pid] = [
+        d for d in graph["identity_documents"][pid]
+        if d["id_type"] == "passport" and passport]
+    return graph, entries
+
+
+def test_a_passport_only_appointee_goes_to_cr_without_an_hkid(monkeypatch):
+    _, entries = _passport_only_appointee(monkeypatch)
+    to_cr = asyncio.run(prepare.build_form_xml(CASE, entries, for_esign=True))
+    assert "indvHkidNo" not in to_cr
+    assert "indvHkidChkDgt" not in to_cr
+    assert _values(to_cr, "indvPptNo") == ["H12345678"]
+    assert _values(to_cr, "indvPptIssCtry") == ["CAN"]
+
+
+def test_a_passport_only_appointee_still_prints_nil(monkeypatch):
+    _, entries = _passport_only_appointee(monkeypatch)
+    printed = asyncio.run(prepare.build_form_xml(CASE, entries))
+    assert _values(printed, "indvHkidNo") == ["NIL"]
+    assert _values(printed, "indvPptNo") == ["H12345678"]
+
+
+def test_an_appointee_with_no_identity_document_sends_cr_nil_in_both(monkeypatch):
+    _, entries = _passport_only_appointee(monkeypatch, passport=False)
+    to_cr = asyncio.run(prepare.build_form_xml(CASE, entries, for_esign=True))
+    assert _values(to_cr, "indvHkidNo") == ["NIL"]
+    assert _values(to_cr, "indvPptNo") == ["NIL"]
+
+
+def test_an_hkid_holder_still_sends_cr_the_hkid(monkeypatch):
+    _, entries = _world_of(monkeypatch, "ND2A", "Appoint Individual Director")
+    to_cr = asyncio.run(prepare.build_form_xml(CASE, entries, for_esign=True))
+    assert _values(to_cr, "indvHkidNo") == ["A123456"]
+    assert _values(to_cr, "indvHkidChkDgt") == ["3"]
+
+
+def test_for_cr_drops_only_a_nil_hkid_beside_a_real_passport():
+    out = prepare.for_cr("Nd2a", {"appOfNpBeans": [
+        {"indvHkidNo": "NIL", "indvPptNo": "U1234567", "indvPptIssCtry": "TUR"},
+        {"indvHkidNo": "NIL", "indvPptNo": "NIL"},
+        {"indvHkidNo": "A123456", "indvHkidChkDgt": "3", "indvPptNo": "H12345678"},
+    ]})
+    first, neither, hkid = out["appOfNpBeans"]
+    assert "indvHkidNo" not in first and first["indvPptNo"] == "U1234567"
+    assert neither == {"indvHkidNo": "NIL", "indvPptNo": "NIL"}
+    assert hkid["indvHkidNo"] == "A123456"
+
+
+def test_for_cr_leaves_an_nd2b_nil_hkid_alone():
+    # CR's ND2B worksheet asks for NIL on indvNewHkidNo ("Set as 'NIL' if no HKID").
+    nd2b = {"npBeans": [{"indvNewHkidNo": "NIL", "indvNewPptNo": "U1234567"}]}
+    assert prepare.for_cr("Nd2b", nd2b)["npBeans"][0]["indvNewHkidNo"] == "NIL"

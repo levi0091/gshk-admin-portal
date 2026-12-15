@@ -221,3 +221,26 @@ def test_a_passport_only_director_prints_nil_in_the_hkid_boxes():
 
     assert values(m.MAIN_2["hkid_partial"]) == ["NIL"]
     assert values(m.PI["hkid_full"]) == ["NIL"]
+
+
+def test_crs_copy_of_a_passport_only_director_still_prints_nil():
+    """CR is sent NO indvHkidNo for a passport holder (prepare.for_cr, PROD
+    2026-12-15), and the Submission screen and the signed copy saved to the
+    company are drawn from CR's copy. They print NIL as the draft did."""
+    from services.officer_change_form import nd2a_map as m
+    from services.officer_changes import prepare
+    director = next(p for p in fx.files("ND2A") if "Appoint Individual Director" in p.name)
+    graph, entries = fx.build_world(director)
+    pid = entries[0]["person_id"]
+    graph["identity_documents"][pid] = [d for d in graph["identity_documents"][pid]
+                                        if d.get("id_type") == "passport"]
+    xml = form_xml.build("Nd2a", prepare.for_cr("Nd2a", nd2a_mapper.map_case(graph, entries)))
+    assert "indvHkidNo" not in xml
+
+    fields = PdfReader(io.BytesIO(render_fields("Nd2a", xml,
+                                                company_name=COMPANY))).get_fields()
+    def values(name):
+        return [v.get("/V") for k, v in fields.items() if k.split("__")[0] == name]
+
+    assert values(m.MAIN_2["hkid_partial"]) == ["NIL"]
+    assert values(m.PI["hkid_full"]) == ["NIL"]

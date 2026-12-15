@@ -156,7 +156,7 @@ def natural_values(block: dict, bean: dict, strike: str) -> dict:
         block["addr_street"]: corr["street"], block["addr_district"]: corr["district"],
         block["addr_country"]: corr["country"],
         block["email"]: _get(bean, "indvEmailAddr"),
-        block["hkid_partial"]: _partial_hkid(_get(bean, "indvHkidNo")),
+        block["hkid_partial"]: _partial_hkid(_appointee_hkid(bean)),
         block["passport_partial"]: _partial_passport(_get(bean, "indvPptNo")),
         block["passport_country"]: (display_country(_get(bean, "indvPptIssCtry"))
                                     if _get(bean, "indvPptIssCtry") else ""),
@@ -206,8 +206,22 @@ def corporate_values(block: dict, bean: dict, strike: str) -> dict:
     return values
 
 
+def _appointee_hkid(bean: dict) -> str:
+    """The appointee's HKID as the form prints it: NIL for a passport holder.
+
+    CR's copy of a passport holder's appointment carries NO `indvHkidNo` — it is
+    omitted from what CR is sent (`prepare.for_cr`, PROD 2026-12-15) — while the
+    printed form reads NIL there (Jacqueline A9). So the Submission screen and
+    the signed copy saved to the company, both drawn from CR's copy, print NIL
+    exactly as the draft did."""
+    hkid = _get(bean, "indvHkidNo")
+    if not hkid.strip() and _get(bean, "indvPptNo").strip():
+        return "NIL"
+    return hkid
+
+
 def pi_values(br: str, bean: dict) -> dict:
-    hkid = "".join(c for c in _get(bean, "indvHkidNo") if c.isalnum()).upper()
+    hkid = "".join(c for c in _appointee_hkid(bean) if c.isalnum()).upper()
     passport = _get(bean, "indvPptNo")
     home = address(_node(bean, "indvResAddr"))
     values = {
