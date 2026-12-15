@@ -55,7 +55,18 @@ def for_cr(form_code: str, data: dict) -> dict:
     same account had validated five times as "YIU, WAI CHEUNG" (Levi: capitals
     for CR only). It is an account's name only where `selectPersonId` sits
     beside it. Without one, `selectPersonName` names a BODY CORPORATE, which
-    is left as it is: "Get Started HK Limited" has validated hundreds of times."""
+    is left as it is: "Get Started HK Limited" has validated hundreds of times.
+
+    An ND2A APPOINTEE WHO HOLDS A PASSPORT BUT NO HKID goes to CR with no
+    `indvHkidNo` at all. CR's worksheet: "Set as NIL if no HK ID and no passport
+    number" — NIL is for a person with neither. The mapper prints NIL beside the
+    passport, because that is how the form is filled in (Jacqueline A9), and CR
+    compared that NIL with the appointee's passport-only e-Registry account: PROD
+    ND2A-2026-0029 (UYSAL Bugrahan, 2026-12-15) was refused seventeen times with
+    "signer does not match with officer.", and the identical form with the
+    element omitted was ACCEPTED by validateFormNd2a. The PDF keeps NIL; ND2B's
+    `indvNewHkidNo` keeps it too, as CR's ND2B worksheet asks ("Set as 'NIL' if
+    no HKID")."""
     for beans, fields in _HELD_NAMES.get(form_code, {}).items():
         for bean in data.get(beans) or []:
             for field in fields:
@@ -64,7 +75,17 @@ def for_cr(form_code: str, data: dict) -> dict:
     for block in [data, *(data.get("appOfNpBeans") or [])]:
         if block.get("selectPersonId") and block.get("selectPersonName"):
             block["selectPersonName"] = block["selectPersonName"].upper()
+    if form_code == "Nd2a":
+        for bean in data.get("appOfNpBeans") or []:
+            if _is_nil(bean.get("indvHkidNo")) and not _is_nil(bean.get("indvPptNo")):
+                bean.pop("indvHkidNo")
+                bean.pop("indvHkidChkDgt", None)
     return data
+
+
+def _is_nil(value) -> bool:
+    """NIL, or nothing at all — the two ways a form says "no such number"."""
+    return (value or "").strip().upper() in ("", "NIL")
 
 
 def _capacity(graph: dict, case: dict) -> str | None:
